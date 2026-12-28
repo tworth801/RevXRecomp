@@ -1,0 +1,7 @@
+// struct <roms> <cmos> <shoot 0|1> <frames> <every>: prints the words of player 1's block that change, and the credit bytes in CMOS.
+#include "play.hpp"
+int main(int c,char**v){ Player p(v[1],v[2]); auto&m=*p.m; const uint32_t B=0x203f2c00; const int W=0x66;
+	auto cr=[&](const char*t){printf("%s cmos 800:",t);for(int i=0x800;i<0x812;i++)printf(" %02x",m.cmos[size_t(i)]);printf(" | 820:");for(int i=0x820;i<0x82c;i++)printf(" %02x",m.cmos[size_t(i)]);printf(" | 9b8:");for(int i=0x9b8;i<0x9cc;i++)printf(" %02x",m.cmos[size_t(i)]);puts("");};
+	cr("boot"); p.idle();for(int i=0;i<500;i++)p.raw(); p.press(&Inputs::in2,4,400); cr("before coin"); for(int i=0;i<3;i++)p.press(&Inputs::in2,1); cr("3 coins"); p.press(&Inputs::in2,4,10); cr("start");
+	p.shoot=atoi(v[3])!=0; const int N=atoi(v[4]),every=atoi(v[5]); std::vector<std::vector<int>> h; h.resize(W); for(int i=0;i<N;i++){ p.step(); if(i%every==0)for(int k=0;k<W;k++)h[size_t(k)].push_back(int16_t(m.peek16(B+uint32_t(k*16)))); }
+	for(int k=0;k<W;k++){ auto&q=h[size_t(k)]; bool same=true;for(int x:q)same&=x==q[0]; printf("%08x:",B+uint32_t(k*16)); if(same)printf(" = %d (%04x)",q[0],uint16_t(q[0]));else for(int x:q)printf(" %d",x); puts(""); } }

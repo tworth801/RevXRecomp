@@ -1,0 +1,16 @@
+# Test build on GitHub's own machine, started by hand (Actions > build > Run workflow). The zip is an artifact of the run.
+# It does not touch releases: those carry the zip that was tested on a real PC (tools/package.ps1).
+# It never contains game code: REVX_GENERATED_DIR stays empty.
+name: build
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix ninja-build zip
+      - run: bash tools/package.sh test
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.zip }

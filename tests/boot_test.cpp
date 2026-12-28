@@ -1,0 +1,20 @@
+// boot_test <roms> <frames> <every> <out prefix> [frame:input,...]  input: s1-s3 start, c1-c3 coin, t test, f1-f3 fire, b1-b3 bomb (6 frames each), gPXXYY aim (hex, stays), A<n> autofire until frame n
+#include "xunit.hpp"
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <memory>
+static void Bmp(const Frame&f,const std::string&n){ const int w=f.width,h=f.height; if(!w||!h)return; const int rb=(w*3+3)&~3; std::vector<uint8_t> o(size_t(54+rb*h)); auto p4=[&](int a,uint32_t v){for(int i=0;i<4;i++)o[size_t(a+i)]=uint8_t(v>>(8*i));}; o[0]='B';o[1]='M';p4(2,uint32_t(o.size()));p4(10,54);p4(14,40);p4(18,uint32_t(w));p4(22,uint32_t(h));o[26]=1;o[28]=24;
+	for(int y=0;y<h;y++)for(int x=0;x<w;x++){const uint16_t c=f.pal[f.pix[size_t(y)*Frame::MaxW+size_t(x)]&0x7fff];uint8_t*q=&o[size_t(54+(h-1-y)*rb+x*3)];q[0]=uint8_t((c&31)*255/31);q[1]=uint8_t((c>>5&31)*255/31);q[2]=uint8_t((c>>10&31)*255/31);} if(FILE*s=fopen(n.c_str(),"wb")){fwrite(o.data(),1,o.size(),s);fclose(s);} }
+int main(int c,char**v){ if(c<5)return 1; std::string e;auto rs=load_romset(v[1],e);if(!e.empty()){puts(e.c_str());return 1;} auto m=std::make_unique<XUnit>(rs);
+	std::multimap<int,std::string> ev; if(c>5)for(const char*p=v[5];*p;){char*q;const int f=int(strtol(p,&q,10));std::string s;for(++q;*q&&*q!=',';++q)s+=*q;ev.emplace(f,s);p=*q?q+1:q;}
+	const std::string nv=std::string(v[4])+".nv"; if(FILE*f=fopen(nv.c_str(),"rb")){fread(m->cmos.data(),1,m->cmos.size(),f);fclose(f);}
+	FILE*wav=getenv("PCM")?fopen(getenv("PCM"),"wb"):nullptr; const int n=atoi(v[2]),every=atoi(v[3]); double peak=0,sum=0; uint64_t cnt=0; const auto t0=std::chrono::steady_clock::now();
+	for(int i=1;i<=n;i++){ m->in.in0=m->in.in1=m->in.in2=0xffff; for(auto&[f,s]:ev)if(i>=f&&i<f+6){ auto off=[](uint16_t&r,int b){r&=uint16_t(~b);}; if(s=="s1")off(m->in.in2,4);if(s=="s2")off(m->in.in2,0x20);if(s=="s3")off(m->in.in2,0x200);if(s=="c1")off(m->in.in2,1);if(s=="c2")off(m->in.in2,2);if(s=="c3")off(m->in.in2,0x80);if(s=="t")off(m->in.in2,0x10);static const int fs[3]={0x10,0x1000,0x10}; if((s[0]=='f'||s[0]=='b')&&s.size()>1){const int k=s[1]-'1';off(k==2?m->in.in1:m->in.in0,s[0]=='f'?fs[k]:fs[k]*2);} }
+			for(auto&[f,s]:ev){ if(i==f&&s[0]=='g'){const int k=s[1]-'1';const unsigned long q=strtoul(s.c_str()+2,nullptr,16);m->in.gun_x[k]=uint8_t(255-(q>>8));m->in.gun_y[k]=uint8_t(q);} if(s[0]=='A'&&i>=f&&i<atoi(s.c_str()+1)&&i%6<3)m->in.in0&=uint16_t(~0x10); if(s[0]=='S'&&i>=f){const int w=i%160;m->in.gun_x[0]=uint8_t(255-(w<80?w*3+8:(160-w)*3+8));m->in.gun_y[0]=uint8_t(strtoul(s.c_str()+1,nullptr,16));} }
+		if(getenv("RAWX"))for(int k=0;k<3;k++)m->in.gun_x[k]=uint8_t(255-m->in.gun_x[k]); m->run_frame(); if(getenv("RAWX"))for(int k=0;k<3;k++)m->in.gun_x[k]=uint8_t(255-m->in.gun_x[k]); if(wav)for(size_t q=0;q<m->snd.out.size();q+=2){const int16_t a=int16_t(m->snd.out[q]*32767);fwrite(&a,2,1,wav);} for(float a:m->snd.out){peak=std::max(peak,double(std::fabs(a)));sum+=double(a)*a;cnt++;} m->snd.out.clear();
+		if(i%every==0){char b[32];snprintf(b,32,"_%05d.bmp",i);Bmp(m->frame,v[4]+std::string(b));printf("%5d pc %08x blits %zu | dsp pc %04x cmds %zu full %d rms %.4f peak %.3f\n",i,m->cpu.m_pc,m->frame.blits.size(),m->snd.pc,m->snd.cmdlog.size(),m->snd.output_full(),cnt?std::sqrt(sum/double(cnt)):0,peak);peak=sum=0;cnt=0;} }
+	if(wav)fclose(wav); if(getenv("CMDS")){for(size_t q=0;q<m->snd.cmdlog.size()&&q<160;q++)printf("%02x ",m->snd.cmdlog[q]);puts("");} if(FILE*f=fopen(nv.c_str(),"wb")){fwrite(m->cmos.data(),1,m->cmos.size(),f);fclose(f);}
+	printf("%.2f ms per frame, dac %.1f Hz, unknown dsp ops %u\n",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count()/n,m->snd.dac_rate,m->snd.unknown_ops); for(int i=0;i<4096;i++)if(Tms34010::s_missing[i])printf("MISSING op %04x x%u\n",i<<4,Tms34010::s_missing[i]); }
