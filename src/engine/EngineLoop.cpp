@@ -31,7 +31,7 @@ void EngineLoop::ApplyInput(const PadInput& p){
 		hw_->aim_on[i]=true; hw_->aim_x[i]=int(std::clamp<long>(std::lround(p.gun[i].x*float(map::PlayfieldW-1)),-edge,map::PlayfieldW-1+edge)); hw_->aim_y[i]=int(std::lround(y*float(map::PlayfieldH-1))); }
 }
 void EngineLoop::StepOnce(bool silent){
-	const auto t0=Clock::now(); hw_->run_frame(); simMs=duration<double,std::milli>(Clock::now()-t0).count(); ++ticks; for(int i=0;i<3;i++)recoil[i]=hw_->recoil[i];
+	const auto t0=Clock::now(); hw_->run_frame(); simMs=duration<double,std::milli>(Clock::now()-t0).count(); ++ticks; for(int i=0;i<3;i++)recoil[i]=hw_->recoil[i]; if(onRecoil&&!silent) onRecoil({hw_->recoil[0],hw_->recoil[1],hw_->recoil[2]});
 	std::vector<float> a; a.swap(hw_->snd.out); if(silent) return;
 	auto f=std::make_shared<Frame>(hw_->frame); std::scoped_lock l(io_); out_.push_back(std::move(f)); while(out_.size()>4)out_.pop_front();
 	if(audio_.size()<60000) audio_.insert(audio_.end(),a.begin(),a.end());

@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <string>
 namespace rx {
 // Buttons are bits: bit n = SDL_GamepadButton n, plus two for the triggers. Same positions on every brand.
@@ -16,7 +17,7 @@ public:
 	~Pads();
 	void AddMappings(const std::filesystem::path& file);      // gamecontrollerdb.txt, optional
 	void Rescan(){ nextScan_=0; }
-	void Update(double now,float deadZone);                   // once per frame, after the event loop
+	void Update(double now,float deadZone,const std::function<bool(SDL_JoystickID)>& skip={});   // once per frame, after the event loop; skip: devices that are arcade guns
 	void BlockHeld();                                         // buttons that are down now do nothing until released
 	// Player 0..2 -> controller, or null. The first controller that is really used is number one; the next ones play the players after it.
 	[[nodiscard]] const Pad* ForPlayer(int player,int firstPlays) const { const auto& p=pads_[size_t((player-firstPlays+3)%3)]; return p.h?&p:nullptr; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+For builders of arcade cabinets:
+
+- **Mounted arcade guns.** Guns with potentiometers, which Windows sees as an analog joystick (DirectInput), now aim directly, without a program that imitates a mouse. Up to three players, each with their own gun, axes and buttons. F1 > Controls > *Set up this gun*: pull the trigger and shoot three targets.
+- **Recoil signals.** F1 > Controls > *Send recoil signals* passes on every shot over TCP port 8000, for programs such as Hook of the Reaper and MAMEHooker. Off by default.
+
+Tested with simulated joysticks and a test program on the port, not yet with real guns or solenoids.
+
 ## 1.0.0
 
 The first version of Revolution X Recomp: the 1994 Midway arcade game *Revolution X* as a native Windows program.

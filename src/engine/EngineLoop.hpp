@@ -9,6 +9,7 @@
 #include <chrono>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <thread>
 namespace rx {
@@ -41,6 +42,7 @@ public:
 	std::vector<float> TakeAudio();
 	// Exclusive access for menus (cheats, scanner). Keep it short: it holds up the simulation.
 	template<class F> void WithMachine(F&& f){ std::scoped_lock l(mx_); MemoryBridge b=Bridge(); f(*hw_,b); }
+	std::function<void(const std::array<bool,3>&)> onRecoil;      // simulation thread, every tick; set it before Start
 	CheatState cheats; RamWatch watch;        // guarded by WithMachine
 	std::atomic<double> simMs{0}; std::atomic<uint64_t> ticks{0}; std::atomic<bool> recoil[3]{};
 private:

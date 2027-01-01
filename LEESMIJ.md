@@ -33,6 +33,8 @@ De eerste controller speelt speler 1, naast de muis; de volgende spelen speler 2
 
 De eerste start duurt een paar seconden langer: het programma kalibreert dan de lightguns van de kast. Scores en credits staan in `nvram.bin`, instellingen in `config.json`.
 
+**Arcadekast.** Vaste guns met potmeters, die Windows als joystick ziet, werken rechtstreeks. Kies F1 > Besturing > *Deze gun instellen*, haal de trekker over en schiet op de drie doelen. Herhaal dit voor elke speler en stel daarna de overige knoppen in. Met *Terugslagsignalen sturen* geeft het spel elk schot door op TCP-poort 8000 (`P1_CtmRecoil` en `Player1_Gun_Recoil`, ook voor 2 en 3), alleen op deze pc. Hook of the Reaper en MAMEHooker lezen zulke signalen. Dit is getest met nagebootste joysticks en een testprogramma, nog niet met echte guns of spoelen.
+
 **Cheats.** F1 > Cheats: onbeperkte energie, gunpower en cd's (per speler), onbeperkt doorgaan, en direct in een van de zes gebieden beginnen.
 
 **HD-sprites.** F1 > Beeld > *Exporteer sprites in beeld* maakt sjablonen in `hd_export`. Vergroot ze (4x bijvoorbeeld), bewaar ze als DDS (BC7) onder dezelfde naam in `hd` en herstart. Een vervangen sprite houdt vaste kleuren en doet dus niet mee met paletfades.

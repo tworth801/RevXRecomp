@@ -7,11 +7,12 @@ void Pads::AddMappings(const std::filesystem::path& f){
 	std::error_code ec; if(!std::filesystem::exists(f,ec))return;
 	const auto u=f.u8string(); SDL_AddGamepadMappingsFromFile(std::string(u.begin(),u.end()).c_str());
 }
-void Pads::Update(double now,float dead){
+void Pads::Update(double now,float dead,const std::function<bool(SDL_JoystickID)>& skip){
+	if(skip)for(auto&p:pads_)if(p.h&&skip(SDL_GetGamepadID(p.h))){SDL_CloseGamepad(p.h);p={};}
 	for(auto&p:pads_)if(p.h&&!SDL_GamepadConnected(p.h)){ news=tr("Controller disconnected: ","Controller losgekoppeld: ")+Name(&p); SDL_CloseGamepad(p.h); p={}; }
 	// Ask SDL for the list instead of waiting for "added" events: those can be lost before the main loop runs.
 	if(now>=nextScan_){ nextScan_=now+0.5; int n=0; SDL_JoystickID* ids=SDL_GetGamepads(&n);
-		for(int i=0;ids&&i<n;i++){
+		for(int i=0;ids&&i<n;i++){ if(skip&&skip(ids[i]))continue;
 			if(std::ranges::any_of(pads_,[&](auto&p){return p.h&&SDL_GetGamepadID(p.h)==ids[i];}))continue;
 			auto at=std::ranges::find_if(pads_,[](auto&p){return !p.h;}); if(at==pads_.end())break;
 			if((at->h=SDL_OpenGamepad(ids[i])))news=tr("Controller connected: ","Controller aangesloten: ")+Name(&*at); }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(RevXRecomp VERSION 1.0.0 LANGUAGES C CXX)
+project(RevXRecomp VERSION 1.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)          # std::expected is C++23; everything else is C++20
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -50,7 +50,7 @@ if(REVX_BUILD_APP)
     FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz)
     FetchContent_MakeAvailable(SDL3)
   endif()
-  add_executable(RevXRecomp WIN32 src/app/main.cpp src/app/OverlayMenus.cpp src/app/Pads.cpp src/app/Renderer.cpp src/app/app.rc
+  add_executable(RevXRecomp WIN32 src/app/main.cpp src/app/OverlayMenus.cpp src/app/Pads.cpp src/app/Guns.cpp src/app/Outputs.cpp src/app/Renderer.cpp src/app/app.rc
     third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp
     third_party/imgui/imgui_impl_sdl3.cpp third_party/imgui/imgui_impl_dx12.cpp)
   target_include_directories(RevXRecomp PRIVATE src/app third_party/imgui third_party/dxc generated_shaders)
@@ -62,5 +62,11 @@ if(REVX_BUILD_APP)
     target_link_options(revxrecomp PRIVATE -static)
     target_link_options(engine_test PRIVATE -static)
   endif()
-  target_link_libraries(RevXRecomp PRIVATE revxprogram revxcore d3d12 dxgi dxguid d3dcompiler $<IF:$<TARGET_EXISTS:SDL3::SDL3-static>,SDL3::SDL3-static,SDL3::SDL3>)
+  add_executable(gun_test tests/gun_test.cpp src/app/Guns.cpp src/app/Pads.cpp src/app/Outputs.cpp)   # arcade guns and recoil signals, with virtual joysticks
+  target_include_directories(gun_test PRIVATE src/app)
+  target_link_libraries(gun_test PRIVATE revxprogram revxcore ws2_32 $<IF:$<TARGET_EXISTS:SDL3::SDL3-static>,SDL3::SDL3-static,SDL3::SDL3>)
+  if(MINGW)
+    target_link_options(gun_test PRIVATE -static)
+  endif()
+  target_link_libraries(RevXRecomp PRIVATE revxprogram revxcore d3d12 dxgi dxguid d3dcompiler ws2_32 $<IF:$<TARGET_EXISTS:SDL3::SDL3-static>,SDL3::SDL3-static,SDL3::SDL3>)
 endif()

@@ -85,7 +85,20 @@ struct CheatState {
 // Controller actions and their default buttons. Bit n = SDL gamepad button n; bits 26 and 27 are the left and right trigger.
 enum PadAction { PadFire, PadBomb, PadStart, PadCoin, PadMenu, PadActions };
 inline constexpr std::array<uint32_t,PadActions> DefaultBinds{ 1u<<27|1u<<0, 1u<<26|1u<<1|1u<<2, 1u<<6, 1u<<4, 1u<<3 };
+// A mounted arcade gun: an analog joystick whose axes give the place on the screen. Empty guid = no gun for this player.
+enum GunAction { GunFire, GunBomb, GunStart, GunCoin, GunActions };
+struct GunMap {
+	std::string guid,path,name;       // kind of device, USB port, name to show
+	int axisX=0,axisY=1;
+	std::array<int,4> range{-32768,32767,-32768,32767};       // axis values at the left, right, top and bottom of the window; left > right = reversed
+	std::array<int,GunActions> buttons{0,1,2,3};              // -1 = none
+	[[nodiscard]] bool On() const { return !guid.empty(); }
+	void Bind(int action,int b) { const int old=buttons[size_t(action)]; for(auto& q:buttons) if(q==b) q=old; buttons[size_t(action)]=b; }   // a button in use swaps places
+	void Sanitize() { axisX=std::clamp(axisX,0,63); axisY=std::clamp(axisY,0,63); for(auto& r:range) r=std::clamp(r,-200000,200000); for(auto& b:buttons) b=std::clamp(b,-1,255); }
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GunMap, guid, path, name, axisX, axisY, range, buttons)
 struct InputConfig {
+	std::array<GunMap,3> guns{}; bool recoilOut=false; int recoilPulse=1;      // recoil signals on TCP port 8000; one shot = 1..3 game ticks
 	bool moreMice=false; float volume=0.8f; bool mute=false; bool fullscreen=false;
 	int  padPlayer=0;                 // who the first controller plays: 0 = player 1 (together with the mouse), 1 = player 2, 2 = player 3
 	int  padSpeed=5;                  // 1..10
@@ -99,10 +112,11 @@ struct InputConfig {
 	}
 	void Sanitize() {
 		volume=std::clamp(volume,0.f,1.f); padPlayer=std::clamp(padPlayer,0,2); padSpeed=std::clamp(padSpeed,1,10); deadZone=std::clamp(deadZone,0.f,0.5f);
+		for(auto& g:guns) g.Sanitize(); recoilPulse=std::clamp(recoilPulse,1,3);
 		for(auto& b:binds) if(!(b&=0x0fffffffu)) { binds=DefaultBinds; break; }
 	}
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InputConfig, moreMice, volume, mute, fullscreen, padPlayer, padSpeed, deadZone, rumble, binds)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InputConfig, moreMice, volume, mute, fullscreen, padPlayer, padSpeed, deadZone, rumble, binds, guns, recoilOut, recoilPulse)
 
 struct GameConfig { bool freePlay=true; bool skipTest=true; bool dutch=false; bool pauseInMenu=true; };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GameConfig, freePlay, skipTest, dutch, pauseInMenu)

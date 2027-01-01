@@ -55,6 +55,38 @@ struct Rows {
 }
 static const char* ActionName(int a){ switch(a){case PadFire:return tr("Shoot","Schieten");case PadBomb:return tr("Throw CD","CD gooien");case PadStart:return "Start";case PadCoin:return tr("Insert coin","Munt inwerpen");default:return tr("Open this menu","Dit menu openen");} }
 
+static const char* GunActionName(int a){ return ActionName(a==GunFire?PadFire:a==GunBomb?PadBomb:a==GunStart?PadStart:PadCoin); }
+static void GunRows(Rows& m,Config& c,Guns& guns,const Outputs& out,UiState& ui){
+	auto& i=c.input; const int p=ui.gunPlayer; auto& g=i.guns[size_t(p)]; const auto& devs=guns.Devices(); const auto* now=guns.DeviceOf(p);
+	m.Head(tr("Arcade guns (analog joysticks)","Arcadeguns (analoge joysticks)"));
+	m.Choice(tr("Gun of","Gun van"),ui.gunPlayer,{tr("Player 1","Speler 1"),tr("Player 2","Speler 2"),tr("Player 3","Speler 3")},tr("The lines below are about the gun of this player.","De regels hieronder gaan over de gun van deze speler."));
+	m.Action(tr("Set up this gun","Deze gun instellen"),[&guns,p]{guns.Setup(p,double(SDL_GetTicksNS())*1e-9);},tr("For mounted guns that Windows sees as a joystick. Pull the trigger, then shoot three targets: the game finds the gun, its axes and its range by itself.","Voor vaste guns die Windows als joystick ziet. Haal de trekker over en schiet op drie doelen: het spel vindt zelf de gun, de assen en het bereik."));
+	{ auto& r=m.Item(tr("Device","Apparaat"),tr("Choose the device by hand, or Off for no arcade gun.","Kies het apparaat met de hand, of Uit voor geen arcadegun.")); r.value=!g.On()?tr("Off","Uit"):now?g.name:g.name+tr(" (not connected)"," (niet aangesloten)");
+	  r.step=[&m,&g,&devs,now](int d){ const int n=int(devs.size())+1; const int at=now?int(now-devs.data())+1:0,to=(at+d+n)%n; if(!to)g=GunMap{}; else Guns::Assign(g,devs[size_t(to-1)]); m.changed=true; }; }
+	if(g.On()){
+		if(const auto* q=guns.ForPlayer(p))m.Info(tr("Aims at","Richt op"),std::to_string(int(std::lround(q->x*100)))+"% / "+std::to_string(int(std::lround(q->y*100)))+"%");
+		const int axes=now&&now->h?std::max(1,SDL_GetNumJoystickAxes(now->h)):8;
+		auto axis=[&](const char* l,int& a,size_t lo,const char* turn){ auto& r=m.Item(l,tr("Changing this by hand sets the full range again. Use Set up this gun to fit it to the screen.","Met de hand wijzigen zet het volledige bereik terug. Gebruik Deze gun instellen om het op het scherm af te stemmen.")); r.sub=true; r.value=tr("Axis ","As ")+std::to_string(a+1); r.step=[&m,&g,&a,lo,axes](int d){a=(a+d+axes)%axes;g.range[lo]=-32768;g.range[lo+1]=32767;m.changed=true;};
+			auto& t=m.Item(turn,""); t.sub=true; t.value=g.range[lo]>g.range[lo+1]?tr("On","Aan"):tr("Off","Uit"); t.step=[&m,&g,lo](int){std::swap(g.range[lo],g.range[lo+1]);m.changed=true;}; };
+		axis(tr("Left and right","Links en rechts"),g.axisX,0,tr("Swap left and right","Links en rechts omdraaien")); axis(tr("Up and down","Omhoog en omlaag"),g.axisY,2,tr("Swap up and down","Omhoog en omlaag omdraaien"));
+		for(int a=0;a<GunActions;a++){ auto& b=m.Item(GunActionName(a),tr("Select this and press the button on the gun or the cabinet. Left or right clears it. Esc cancels.","Kies dit en druk op de knop van de gun of de kast. Links of rechts maakt leeg. Esc annuleert.")); b.sub=true; const int n=g.buttons[size_t(a)];
+			b.value=ui.bindGun==a?tr("Press a button...","Druk op een knop..."):n<0?tr("None","Geen"):tr("Button ","Knop ")+std::to_string(n+1); b.press=[&ui,a]{ui.bindGun=a;}; b.step=[&m,&g,a](int){g.buttons[size_t(a)]=-1;m.changed=true;}; } }
+	m.Head(tr("Recoil of real guns","Terugslag van echte guns"));
+	m.Toggle(tr("Send recoil signals","Terugslagsignalen sturen"),i.recoilOut,tr("For programs such as Hook of the Reaper or MAMEHooker on this PC: P1_CtmRecoil and Player1_Gun_Recoil (also 2 and 3) on TCP port 8000, as game revx.","Voor programma's als Hook of the Reaper of MAMEHooker op deze pc: P1_CtmRecoil en Player1_Gun_Recoil (ook 2 en 3) op TCP-poort 8000, als spel revx."));
+	if(i.recoilOut){ m.Info(tr("Connection","Verbinding"),out.Current()==Outputs::State::PortInUse?tr("port 8000 is in use by another program","poort 8000 is bezet door een ander programma"):out.Clients()?std::to_string(out.Clients())+tr(" connected"," verbonden"):tr("waiting for a program","wacht op een programma"));
+		static const char* ms[]={"18 ms","37 ms","55 ms"}; auto& r=m.Item(tr("Pulse length","Lengte van de puls"),tr("How long each shot keeps the signal on. 18 ms is what the cabinet did. Longer is stronger, but warms the coil more.","Hoe lang elk schot het signaal aan laat. De kast deed 18 ms. Langer is sterker, maar maakt de spoel warmer.")); r.sub=true; r.value=ms[i.recoilPulse-1]; r.step=[&m,&i](int d){i.recoilPulse=(i.recoilPulse-1+d+3)%3+1;m.changed=true;}; }
+}
+// The setup of a gun covers the whole window, because the targets have to be where the gun points.
+static void DrawGunSetup(const Guns& guns){
+	const auto ds=ImGui::GetIO().DisplaySize; const float k=std::max(0.5f,std::min(ds.x/1000,ds.y/720)); auto* d=ImGui::GetForegroundDrawList(); d->AddRectFilled({0,0},ds,IM_COL32(8,9,14,235));
+	const auto st=guns.Current(); auto line=[&](ImFont* f,float size,float y,ImU32 col,const std::string& s){const float w=f->CalcTextSizeA(size,FLT_MAX,0,s.c_str()).x;d->AddText(f,size,{std::floor((ds.x-w)/2),std::floor(y)},col,s.c_str());};
+	line(bold,30*k,ds.y*0.40f,IM_COL32(255,255,255,255),tr("Gun of player ","Gun van speler ")+std::to_string(guns.Player()+1)); const bool first=st==Guns::Step::Trigger;
+	line(regular,22*k,ds.y*0.40f+48*k,IM_COL32(255,200,92,255),first?tr("Pull the trigger of this gun.","Haal de trekker van deze gun over."):tr("Aim at the target and pull the trigger.","Richt op het doel en haal de trekker over."));
+	if(guns.Failed())line(regular,18*k,ds.y*0.40f+84*k,IM_COL32(255,140,120,255),tr("The gun hardly moved. Please try again.","De gun bewoog bijna niet. Probeer het opnieuw."));
+	line(regular,16*k,ds.y*0.40f+116*k,IM_COL32(140,146,160,255),tr("Esc cancels. It also stops after 30 seconds without a shot.","Esc annuleert. Het stopt ook na 30 seconden zonder schot."));
+	if(!first){ const float a=Guns::Inset; const ImVec2 at{ds.x*(st==Guns::Step::TopLeft?a:1-a),ds.y*(st==Guns::Step::BottomRight?1-a:a)}; const ImU32 c=IM_COL32(178,74,226,255); d->AddCircle(at,34*k,c,0,4*k); d->AddCircle(at,18*k,IM_COL32(255,255,255,255),0,3*k); d->AddCircleFilled(at,5*k,IM_COL32(255,200,92,255)); }
+}
+
 static void PictureRows(Rows& m,Config& c,const Renderer& r,UiState& ui){
 	auto& g=c.gfx;
 	m.Head(tr("Presets","Voorkeuzes"));
@@ -96,8 +128,8 @@ static void PictureRows(Rows& m,Config& c,const Renderer& r,UiState& ui){
 	m.Action(tr("Reload shaders","Shaders herladen"),[&]{ui.reloadShaders=true;},tr("Shortcut: F5.","Sneltoets: F5."));
 }
 
-void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState& ui,const MenuInput& in){
-	if(!ui.menu||ui.scanner)return;
+void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,Guns& guns,const Outputs& out,UiState& ui,const MenuInput& in){
+	if(!ui.menu||ui.scanner)return; if(guns.Current()!=Guns::Step::Idle){DrawGunSetup(guns);return;}
 	CheatState cheats; e.WithMachine([&](XUnit&,auto&){cheats=e.cheats;}); int jump=0; bool reset=false,input=false,game=false; const int lastTab=ui.tab;
 	ui.tab=(ui.tab+in.nextTab-in.prevTab+TabCount*8)%TabCount; const int shown=ui.tab;   // a click on another page takes effect next frame
 	Rows m,mc,mi,mg;                                         // one 'changed' flag per kind of setting
@@ -127,7 +159,7 @@ void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState
 		mg.Action(tr("Resume","Verder spelen"),[&]{ui.menu=false;}); mg.Action(tr("Quit","Afsluiten"),[&]{ui.quit=true;}); break;
 	case TabControls: { rows=&mi; auto& i=c.input;
 		mi.Head("Controllers");
-		for(int p=0;p<3;p++){ const auto* d=pads.ForPlayer(p,i.padPlayer); mi.Info(tr("Player ","Speler ")+std::to_string(p+1),d?Pads::Name(d)+(p?"":tr(" + mouse"," + muis")):p?tr("no controller","geen controller"):tr("mouse","muis")); }
+		for(int p=0;p<3;p++){ const auto* d=pads.ForPlayer(p,i.padPlayer); mi.Info(tr("Player ","Speler ")+std::to_string(p+1),(guns.ForPlayer(p)?i.guns[size_t(p)].name+(d||!p?" + ":""):std::string())+(d?Pads::Name(d)+(p?"":tr(" + mouse"," + muis")):p?guns.ForPlayer(p)?"":tr("no controller","geen controller"):tr("mouse","muis"))); }
 		mi.Choice(tr("First controller plays","Eerste controller speelt"),i.padPlayer,{tr("Player 1","Speler 1"),tr("Player 2","Speler 2"),tr("Player 3","Speler 3")},tr("The controller that is used first counts as the first; the next ones play the players after it. Choose Player 2 to play together with one mouse and controllers.","De controller die het eerst gebruikt wordt, telt als eerste; de volgende horen bij de spelers erna. Kies Speler 2 om samen te spelen met een muis en controllers."));
 		{ auto& s=mi.Item(tr("Aiming speed","Richtsnelheid"),""); s.value=std::to_string(i.padSpeed); s.frac=float(i.padSpeed-1)/9; s.step=[&](int d){i.padSpeed=std::clamp(i.padSpeed+d,1,10);mi.changed=true;}; s.set=[&](float t){i.padSpeed=1+int(std::lround(t*9));mi.changed=true;}; }
 		mi.Slider(tr("Dead zone","Dode zone"),i.deadZone,0,0.5f,0.01f,"%.0f%%",100,tr("Raise this when the crosshair drifts by itself.","Zet dit hoger als het richtkruis uit zichzelf beweegt."));
@@ -135,6 +167,7 @@ void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState
 		mi.Head(tr("Buttons","Knoppen"));
 		for(int a=0;a<PadActions;a++){ auto& b=mi.Item(ActionName(a),tr("Select this and press the new button on the controller. Esc cancels.","Kies dit en druk op de nieuwe knop van de controller. Esc annuleert.")); b.value=ui.bindAction==a?tr("Press a button...","Druk op een knop..."):pads.ButtonNames(i.binds[size_t(a)]); b.press=[&ui,a]{ui.bindAction=a;}; }
 		mi.Action(tr("Restore default buttons","Standaardknoppen terugzetten"),[&]{i.binds=DefaultBinds;mi.changed=true;});
+		GunRows(mi,c,guns,out,ui);
 		mi.Head(tr("Mouse and light gun","Muis en lightgun"));
 		mi.Toggle(tr("A mouse / light gun per player","Een muis / lightgun per speler"),i.moreMice,tr("Up to three players each get their own mouse or light gun. The game then holds on to the cursor.","Tot drie spelers krijgen elk hun eigen muis of lightgun. De cursor wordt dan door het spel vastgehouden."));
 		mi.Head(tr("Keyboard and mouse","Toetsenbord en muis"));
@@ -155,7 +188,7 @@ void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState
 	d->AddRectFilled({0,0},{W,H},IM_COL32(0,0,0,130)); d->AddRectFilled({x0,y0},{x1,y1},IM_COL32(16,18,26,244)); d->AddRectFilled({x0,y0},{x1,y0+4*k},bright);
 	put(bold,32*k,x0+pad,y0+18*k,white,tr("Settings","Instellingen"));
 	{ float x=x0+pad-14*k; const float y=y0+74*k,h=36*k; for(int t=0;t<TabCount;t++){ const float w=width(bold,px,tabs[t])+28*k; const bool over=mouse.x>=x&&mouse.x<x+w&&mouse.y>=y&&mouse.y<y+h; if(t==ui.tab){d->AddRectFilled({x,y},{x+w,y+h},red);}else if(over)d->AddRectFilled({x,y},{x+w,y+h},IM_COL32(52,36,64,255));
-		put(bold,px,x+14*k,y+7*k,t==ui.tab?white:dim,tabs[t]); if(over&&left&&ui.bindAction<0)ui.tab=t; x+=w+4*k; }
+		put(bold,px,x+14*k,y+7*k,t==ui.tab?white:dim,tabs[t]); if(over&&left&&ui.bindAction<0&&ui.bindGun<0)ui.tab=t; x+=w+4*k; }
 	  d->AddRectFilled({x0+pad-14*k,y+h},{x1-pad+14*k,y+h+2*k},red); }
 
 	auto& v=rows->v; int& sel=ui.sel[size_t(shown)]; const int n=int(v.size()); auto ok=[&](int i){return !v[size_t(i)].head&&!v[size_t(i)].info;};
@@ -163,7 +196,7 @@ void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState
 	const bool tabClicked=ui.tab!=shown;
 	if(!tabClicked&&n){
 		sel=std::clamp(sel,0,n-1); auto move=[&](int dir){int i=sel;do i=(i+dir+n)%n;while(!ok(i)&&i!=sel);sel=i;ui.reveal=true;}; if(!ok(sel))move(1);
-		const bool listening=ui.bindAction>=0;
+		const bool listening=ui.bindAction>=0||ui.bindGun>=0;
 		if(!listening){for(int i=0;i<in.down;i++)move(1);for(int i=0;i<in.up;i++)move(-1);}
 		if(ui.reveal){ const bool first=std::none_of(v.begin(),v.begin()+sel,[](const Row& q){return !q.head&&!q.info;}); const float a=first?0:float(sel)*rowH; ui.scroll=std::clamp(ui.scroll,std::min(a,float(sel+1)*rowH+(sel+1<n?rowH*0.5f:0)-view),a); ui.reveal=false; }
 		if(io.MouseWheel!=0)ui.scroll-=io.MouseWheel*rowH*2;
@@ -198,7 +231,7 @@ void DrawMenu(Config& c,EngineLoop& e,const Renderer& r,const Pads& pads,UiState
 	ImGui::End();
 
 	if(mc.changed)e.WithMachine([&](XUnit&,auto&){e.cheats=cheats;}); input=mi.changed; game=mg.changed;
-	if(m.changed||input||game){c.gfx.Sanitize();c.input.Sanitize();ui.dirty=true;} if(in.close&&ui.bindAction<0)ui.menu=false;
+	if(m.changed||input||game){c.gfx.Sanitize();c.input.Sanitize();ui.dirty=true;} if(in.close&&ui.bindAction<0&&ui.bindGun<0)ui.menu=false;
 	if(jump){e.JumpToArea(jump);ui.menu=false;} if(reset){e.ResetGame();ui.menu=false;}
 }
 void DrawScanner(EngineLoop& e,UiState& ui){

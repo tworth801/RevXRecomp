@@ -332,6 +332,18 @@
       "advanced": true
     },
     {
+      "id": "recoil",
+      "label": "Recoil Signals for Real Guns",
+      "group": "Controls",
+      "help": "For cabinet builders. Sends each shot over TCP port 8000 on this PC, for programs such as Hook of the Reaper or MAMEHooker. Not yet tested with a real gun. Set up the guns themselves in the game: F1, Controls.",
+      "choices": [
+        { "label": "On", "set": { "input/recoilOut": "true" } },
+        { "label": "Off", "set": { "input/recoilOut": "false" } }
+      ],
+      "defaults": { "input/recoilOut": "false" },
+      "advanced": true
+    },
+    {
       "id": "volume",
       "label": "Volume",
       "group": "Sound",

@@ -8,7 +8,7 @@
 
 **How to play:** unzip, put `revx.zip` next to `RevXRecomp.exe`, start it and press `1`, or Start on a controller.
 
-**Contents:** [Download](#download) · [Features](#features) · [Installing](#installing) · [RecompLauncher](#recomplauncher) · [Controls](#controls) · [FAQ: the F1 menu](#faq-the-f1-menu) · [FAQ: problems](#faq-problems) · [Building from source](#building-from-source) · [Nederlandse handleiding](LEESMIJ.md)
+**Contents:** [Download](#download) · [Features](#features) · [Installing](#installing) · [RecompLauncher](#recomplauncher) · [Controls](#controls) · [Arcade cabinets](#arcade-cabinets) · [FAQ: the F1 menu](#faq-the-f1-menu) · [FAQ: problems](#faq-problems) · [Building from source](#building-from-source) · [Nederlandse handleiding](LEESMIJ.md)
 
 ## Download
 
@@ -33,6 +33,7 @@ Download the zip from the [latest release](https://github.com/tworth801/RevXReco
 - 1, 2 or 3 players with mouse, controllers, or both
 - Xbox, PlayStation, Nintendo Switch, 8BitDo and many other controllers, with rumble and buttons you can change
 - A mouse or light gun per player
+- Mounted arcade guns with potentiometers, and recoil signals for cabinets ([how](#arcade-cabinets))
 
 **Settings menu in the game (F1)**, in English or Dutch
 - Free Play, cheats, level select, picture, controls and sound
@@ -64,7 +65,7 @@ You can use the same options yourself, for example in a shortcut:
 | `--aspect 4:3`, `16:9` or `21:9` | Start with this picture shape |
 | `--area 1` to `6` | Start in this area |
 
-Without them, everything is in the same folder as `RevXRecomp.exe`. The program never goes online and does not update itself.
+Without them, everything is in the same folder as `RevXRecomp.exe`. The program never goes online and does not update itself. Only with *Send recoil signals* on does it open a port, and only for programs on the same PC.
 
 ## Controls
 
@@ -83,6 +84,28 @@ Without them, everything is in the same folder as `RevXRecomp.exe`. The program 
 | Cabinet test menu | `F10` | – | – |
 
 The first controller you touch plays player 1, next to the mouse. The next ones play player 2 and 3.
+
+## Arcade cabinets
+
+**Mounted guns.** Guns with potentiometers show up in Windows as a joystick with an X and a Y axis. The game reads them directly, one per player, and the crosshair goes to the place where the gun points.
+
+1. Connect the guns and press F1. Go to **Controls** and find **Arcade guns**.
+2. Choose the player at **Gun of**, then **Set up this gun**.
+3. Pull the trigger of that gun and shoot the three targets. The game now knows the gun, its axes, its direction and its range.
+4. Set the buttons for the CD, start and coin below it. Do the same for the next player.
+
+You can also choose the device, axes and buttons by hand. Identical guns are told apart by their USB port, so leave them in the same port. Two guns on one USB board with four axes work too.
+
+**Recoil.** Turn on **Send recoil signals**. The game then listens on TCP port 8000, on this PC only, and speaks the same language as the network output of MAME. Programs such as Hook of the Reaper or MAMEHooker can connect to it.
+
+| Signal | Meaning |
+| --- | --- |
+| `mame_start = revx` | Sent when a program connects |
+| `P1_CtmRecoil`, `P2_CtmRecoil`, `P3_CtmRecoil` | `1` at every shot of that player, then `0` |
+| `Player1_Gun_Recoil` (also 2 and 3) | The same signal, with the name MAME uses for this game. Use one of the two. |
+| `mame_stop = 1` | The game closes, or the option is turned off |
+
+Every line ends with a carriage return. A shot lasts 18 ms, like on the cabinet; **Pulse length** makes it 37 or 55 ms. Holding the trigger gives about 14 shots a second. The signal also drops when the game pauses, but always use driver hardware with its own protection for a 24 V coil.
 
 ## FAQ: the F1 menu
 
@@ -138,6 +161,7 @@ Cheats are off again every time you start the program.
 | **Aiming speed**, **Dead zone**, **Rumble** | For all controllers. Raise the dead zone when the crosshair drifts by itself. |
 | **Buttons** | Select an action and press the new button. |
 | **A mouse / light gun per player** | Up to three players each get a mouse or light gun of their own. |
+| **Arcade guns**, **Send recoil signals** | See [Arcade cabinets](#arcade-cabinets). |
 | **Volume**, **Mute** | The sound of the game. |
 
 ## FAQ: problems
@@ -170,10 +194,10 @@ Close the program and delete `config.json` (settings) and `nvram.bin` (scores an
 All source code is in this repository, except [SDL3](https://github.com/libsdl-org/SDL), which the build downloads. No game files are needed. On Ubuntu 24.04 (packages `cmake`, `g++-mingw-w64-x86-64-posix`, `ninja-build`, `zip`, `unzip` and `curl`):
 
 ```
-bash tools/package.sh 1.0.0
+bash tools/package.sh 1.1.0
 ```
 
-The result is `dist/RevXRecomp-v1.0.0-Windows-x64.zip`, the same way the included GitHub workflow makes a test build. That route has not been run yet for this game; version 1.0.0 was built on Windows with llvm-mingw, CMake and Ninja, and packed with `tools/package.ps1`.
+The result is `dist/RevXRecomp-v1.1.0-Windows-x64.zip`, the same way the included GitHub workflow makes a test build. That route has not been run yet for this game; the releases were built on Windows with llvm-mingw, CMake and Ninja, and packed with `tools/package.ps1`.
 
 | Folder | What is in it |
 | --- | --- |
@@ -189,7 +213,7 @@ The result is `dist/RevXRecomp-v1.0.0-Windows-x64.zip`, the same way the include
 ```
 cmake -S . -B build && cmake --build build --target revxrecomp
 build/revxrecomp revx.zip tools/revx.entries generated
-bash tools/package.sh 1.0.0 generated
+bash tools/package.sh 1.1.0 generated
 ```
 
 Both versions gave the same result over the first 2,500 frames of each of the six areas (compared every 10 frames). **Never share `generated/` or the zip with `private` in its name: they contain game code.**
@@ -197,6 +221,7 @@ Both versions gave the same result over the first 2,500 frames of each of the si
 ## Known limitations
 
 - Not tested yet: a full game from start to finish, real controllers, HDR screens, variable refresh rate, light guns and several mice at once.
+- Arcade guns were tested with simulated joysticks, and the recoil signals with a test program on the port; not with real guns, solenoids, Hook of the Reaper or MAMEHooker.
 - In 21:9 some scenery ends before the edge of the screen, and enemies can appear in view, because the game was made for 4:3.
 - The later parts of areas 3 to 6, the ending and the credits have not been checked in widescreen.
 - Only revision 2.0 works.
